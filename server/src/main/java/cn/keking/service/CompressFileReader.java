@@ -13,6 +13,8 @@ import net.sf.sevenzipjbinding.impl.RandomAccessFileInStream;
 import net.sf.sevenzipjbinding.simple.ISimpleInArchive;
 import net.sf.sevenzipjbinding.simple.ISimpleInArchiveItem;
 import org.apache.commons.io.IOUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.ObjectUtils;
 
@@ -27,6 +29,7 @@ import java.util.List;
  */
 @Component
 public class CompressFileReader {
+    private static final Logger LOGGER = LoggerFactory.getLogger(CompressFileReader.class);
     private final FileHandlerService fileHandlerService;
     private static final String fileDir = ConfigConstants.getFileDir();
 
@@ -60,6 +63,13 @@ public class CompressFileReader {
                                 str[0] = new String(item.getPath().getBytes(StandardCharsets.ISO_8859_1), "gbk");
                             }
                             str[0] = str[0].replace("\\", File.separator); //Linux 下路径错误
+                            // ZipSlip 防护：解压条目不得穿越出目标目录（漏洞 GF-022）
+                            File destDir = new File(fileDir, finalFolderName + packagePath);
+                            File destFile = new File(destDir, str[0]);
+                            if (!destFile.getCanonicalPath().startsWith(destDir.getCanonicalPath() + File.separator)) {
+                                LOGGER.error("压缩包包含非法路径条目，已阻止解压（疑似 ZipSlip 攻击）：{}", str[0]);
+                                return 0;
+                            }
                             String str1 = str[0].substring(0, str[0].lastIndexOf(File.separator) + 1);
                             File file = new File(fileDir, finalFolderName + packagePath + File.separator + str1);
                             if (!file.exists()) {

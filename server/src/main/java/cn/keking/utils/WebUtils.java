@@ -9,6 +9,10 @@ import org.springframework.util.ObjectUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.util.HtmlUtils;
 
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.DESKeySpec;
 import javax.servlet.ServletRequest;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
@@ -18,6 +22,8 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.security.Key;
+import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -31,6 +37,8 @@ public class WebUtils {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(WebUtils.class);
     private static final String BASE64_MSG = "base64";
+    private static final String DES_KEY_ALGORITHM = "DES";
+    private static final String DES_ENCRYPT_KEY = "b689ea8923c7e94c";
     /**
      * 获取标准的URL
      *
@@ -229,16 +237,16 @@ public class WebUtils {
         String currentUrl = request.getParameter("currentUrl");
         String urlPath = request.getParameter("urlPath");
         if (StringUtils.isNotBlank(url)) {
-            return decodeUrl(url);
+            return desDecrypt(url);
         }
         if (StringUtils.isNotBlank(currentUrl)) {
-            return decodeUrl(currentUrl);
+            return desDecrypt(currentUrl);
         }
         if (StringUtils.isNotBlank(urlPath)) {
-            return decodeUrl(urlPath);
+            return desDecrypt(urlPath);
         }
         if (StringUtils.isNotBlank(urls)) {
-            urls = decodeUrl(urls);
+            urls = desDecrypt(urls);
             String[] images = urls.split("\\|");
             return images[0];
         }
@@ -294,6 +302,29 @@ public class WebUtils {
             return null;
         }
         }
+
+    /**
+     * DES 解密预览地址（zdha 定制，兼容现场部署的加密预览地址接入方式）
+     *
+     * @param str Base64 编码的 DES 密文
+     * @return 解密后的明文 url
+     */
+    public static String desDecrypt(String str) {
+        try {
+            str = str.replaceAll(" ", "+").replaceAll("\n", "");
+            byte[] bytes = Base64Utils.decodeFromString(str);
+            SecureRandom random = new SecureRandom();
+            DESKeySpec desKey = new DESKeySpec(DES_ENCRYPT_KEY.getBytes("UTF-8"));
+            SecretKeyFactory keyFactory = SecretKeyFactory.getInstance(DES_KEY_ALGORITHM);
+            SecretKey securekey = keyFactory.generateSecret(desKey);
+            Cipher cipher = Cipher.getInstance(DES_KEY_ALGORITHM);
+            cipher.init(Cipher.DECRYPT_MODE, securekey, random);
+            return new String(cipher.doFinal(bytes), "UTF-8");
+        } catch (Exception e) {
+            LOGGER.error("解密错误！", e);
+            return null;
+        }
+    }
 
     /**
      * 获取 url 的 host
